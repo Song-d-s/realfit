@@ -1,0 +1,56 @@
+# REALFIT
+
+[![Android](https://github.com/saftman/realfit/actions/workflows/android.yml/badge.svg)](https://github.com/saftman/realfit/actions/workflows/android.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0--only-86e5cd)](LICENSE)
+
+An offline fitness journal for Android 14 and newer. Track your day, record a session and see how time spent on strength, cardio and focus adds up. No account, ads, subscription, analytics or Internet permission. The current interface is in German.
+
+**Development build · 0.1.0-dev** — Physical device acceptance is pending. Do not rely on this build for medical decisions. See [project status](PROJECT_STATUS.md), [hardware checks](docs/HARDWARE.md) and [release gates](ROADMAP.md).
+
+## Try it
+
+Download **REALFIT-debug** from a successful [Android workflow](https://github.com/saftman/realfit/actions/workflows/android.yml), unzip and install the APK on a test phone. GitHub may require sign-in for artifacts. Debug signatures differ between build machines. Android can reject an update from another signer. Uninstalling or clearing storage **erases local history**.
+
+1. Open **Heute → Schritte freigeben**. Allow only step reading. Health Connect must have a step source, such as supported on-device tracking or a connected app.
+2. Open **Geräte → BLE-Geräte suchen** with the belt awake. Pick the advertised name. A live reading requires a standard Heart Rate Service. The app retries lost connections until disconnected or the service ends. Use **Brustgurt trennen** when done, including after a workout.
+3. Choose **Kraft**, **Cardio** or **Fokus** under **Heute**. Optionally enable precise GPS before starting. Use **Beenden & speichern** to finish. Open **Verlauf** to review daily counts, confirmed weights, workout summaries and available offline traces.
+4. For the experimental scale, read [the S200 prerequisites](docs/HARDWARE.md#xiaomi-smart-scale-s200) first. Only the authenticated final record is saved during an active weighing session.
+
+## How readings work
+
+| Signal | Method | Limits |
+| --- | --- | --- |
+| Steps | One [Health Connect aggregate](https://developer.android.com/health-and-fitness/health-connect/features/steps) per local day across sources. Refresh the last seven days on resume and today every minute while visible. | No direct sensor totals added. A missing aggregate stays blank. Source priority and ingestion latency belong to Health Connect. Time shown is the query time. |
+| Heart rate | BLE 0x180D / 0x2A37 notifications, with contact, optional energy and RR flags. Receipt time is local. | Requires compatible firmware. No RR inferred from BPM. Mean is a sample average. |
+| HRV | RMSSD from 30–60 consecutive RR values, converted from 1/1024 s. | A heuristic rejects values outside 300–2000 ms and changes over 20%. Missing intervals, contact loss or gaps reset the window. This is a derived metric. |
+| Route | Android GPS fixes during an opted-in foreground workout. Local trace, no map tiles. | Distance is estimated. Rejects stale fixes, accuracy worse than 25 m and implausible jumps. Gaps over 30 s are excluded. Indoor drift remains possible. |
+| Weight | S200 device timestamp, local receipt time and hundredths of kg. | Experimental. No body composition estimates. No automatic attribution among household members. |
+
+Each discipline has four levels at **0, 30, 120 and 300 completed minutes**. The ring shows progress within the current level. Time is summed in seconds before rounding. Interrupted checkpoints stay out of totals. These levels describe logged time only.
+
+## Build from source
+
+Use JDK 17, Android SDK Platform 36 and Build Tools 35.0.0. Set ANDROID_HOME or configure the SDK in Android Studio. Run from the repository root.
+
+```sh
+./gradlew assembleDebug testDebugUnitTest lintDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+On Windows use `gradlew.bat`. The first build downloads dependencies. The app runs offline. CI uploads a debug APK and verification reports. No production signing material is required.
+
+## Code map
+
+In [the Kotlin package](app/src/main/java/dev/saftman/realfit), MainActivity, Panels and Charts hold the Compose UI. Sources handles Health Connect and bounded BLE discovery. Recorder owns the foreground session, GPS and heart stream. Ble serializes GATT operations. Scale handles authenticated weighing. Metrics contains signal and level logic. Store defines the local Room journal. [Unit tests](app/src/test/java/dev/saftman/realfit) use synthetic fixtures only.
+
+## Privacy and contributing
+
+Location, sensor labels and measurements stay in the app sandbox. Cloud backup and device transfer exclude the journal. The scale token is entered per session, never written to the database. Debug builds are inspectable by an authorized debugging host. See [security](SECURITY.md), [contributing](CONTRIBUTING.md) and [community rules](CODE_OF_CONDUCT.md).
+
+## License and references
+
+REALFIT is licensed under [GPL-3.0-only](LICENSE). Original interface and implementation. No game assets or reference screenshots are distributed.
+
+- [Scuner's protocol notes](https://github.com/Scuner/xiaomiS200_reversing_connection/blob/64c481d/docs/PROTOCOL.md) informed an independent S200 implementation. No upstream firmware, scripts or keys are bundled.
+- [xiaomi-ble discussion #263](https://github.com/Bluetooth-Devices/xiaomi-ble/issues/263) provides device discovery context. [openScale](https://github.com/oliexdev/openScale) (GPL-3.0) and [Open BLE Heart Rate Logger](https://github.com/MellishRat/Open-BLE-Heart-Rate-Logger) (MIT) are related projects. No source was vendored from them.
+- [Bouncy Castle](https://www.bouncycastle.org/about/license/) supplies HKDF and AES-CCM. AndroidX and Kotlin use Apache 2.0. [Notices](app/src/main/assets) ship with the APK.

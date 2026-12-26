@@ -1,0 +1,70 @@
+package dev.saftman.realfit
+
+import android.content.Context
+import androidx.room.*
+import kotlinx.coroutines.flow.Flow
+
+@Entity
+data class Workout(
+    @PrimaryKey val start: Long, val kind: String, val seconds: Long,
+    val meters: Double?, val sensor: String?, val finished: Boolean
+)
+
+@Entity
+data class Beat(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val workout: Long, val time: Long, val bpm: Int, val rrMillis: String,
+    val rmssd: Int?, val source: String
+)
+
+@Entity(primaryKeys = ["workout","time"])
+data class Fix(val workout: Long, val time: Long, val lat: Double, val lon: Double, val accuracy: Float)
+
+@Entity
+data class Weight(@PrimaryKey val time: Long, val hundredths: Int, val received: Long)
+
+@Entity
+data class Day(@PrimaryKey val date: String, val steps: Long?, val sources: String, val checked: Long)
+
+data class Summary(
+    @Embedded val workout: Workout,
+    val mean: Double?, val peak: Int?, val fixes: Int
+)
+
+@Dao
+interface Journal {
+    @Upsert suspend fun save(day: Day)
+    @Upsert suspend fun save(session: Workout)
+    @Insert suspend fun save(beat: Beat)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun save(fix: Fix)
+    @Insert(onConflict = OnConflictStrategy.IGNORE) suspend fun save(weight: Weight): Long
+
+    @Query("SELECT * FROM Day ORDER BY date DESC LIMIT 30")
+    fun days(): Flow<List<Day>>
+    @Query("SELECT * FROM Weight ORDER BY time DESC")
+    fun weights(): Flow<List<Weight>>
+    @Query("""SELECT w.*, avg(b.bpm) AS mean, max(b.bpm) AS peak,
+        (SELECT count(*) FROM Fix f WHERE f.workout=w.start) AS fixes
+        FROM Workout w LEFT JOIN Beat b ON b.workout=w.start
+        GROUP BY w.start ORDER BY w.start DESC""")
+    fun sessions(): Flow<List<Summary>>
+
+    @Query("SELECT * FROM Beat WHERE workout=:start ORDER BY time")
+    suspend fun beats(start: Long): List<Beat>
+
+    @Query("SELECT * FROM Fix WHERE workout=:start ORDER BY time")
+    suspend fun route(start: Long): List<Fix>
+}
+
+@Database(entities = [Workout::class, Beat::class, Fix::class, Weight::class, Day::class], version = 1)
+abstract class Store : RoomDatabase() {
+    abstract fun journal(): Journal
+    companion object {
+        private var db: Store? = null
+        @Synchronized fun open(context: Context): Journal {
+            val store = db ?: Room.databaseBuilder(context.applicationContext, Store::class.java, "journal.db")
+                .build().also { db = it }
+            return store.journal()
+        }
+    }
+}
