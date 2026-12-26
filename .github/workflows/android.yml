@@ -21,8 +21,9 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Install Android SDK packages
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - name: Assemble, run unit tests and lint
         run: ./gradlew --no-daemon assembleDebug testDebugUnitTest lintDebug --continue
       - name: Upload debug APK
